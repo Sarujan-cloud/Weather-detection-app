@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Weather App with Forecast & Location</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="card">
+    <div class="search">
+      <input type="text" placeholder="Enter City Name" spellcheck="false" />
+      <button aria-label="Search"><img src="search.png" alt="Search Icon" /></button>
+    </div>
+
+    <div class="error-message" role="alert"></div>
+
+    <div class="weather">
+      <img src="rain.png" class="Weather-icon" alt="Weather Icon" />
+      <h1 class="temp">22°c</h1>
+      <h2 class="city">Jaffna</h2>
+      <div class="details">
+        <div class="col">
+          <img src="humidity.png" alt="Humidity Icon" />
+          <div>
+            <p class="humidity">50%</p>
+            <p>Humidity</p>
+          </div>
+        </div>
+        <div class="col">
+          <img src="wind.png" alt="Wind Speed Icon" />
+          <div>
+            <p class="wind">15 km/h</p>
+            <p>Wind Speed</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="forecast"></div>
+  </div>
+
+  <script>
+    const apiKey = "df366f44b204ae5bacd354ff6721b408";
+    const weatherApiUrl = "https://api.openweathermap.org/data/2.5/weather?units=metric&q=";
+    const forecastApiUrl = "https://api.openweathermap.org/data/2.5/forecast?units=metric&q=";
+
+    const searchBox = document.querySelector(".search input");
+    const searchBtn = document.querySelector(".search button");
+    const weatherEl = document.querySelector(".weather");
+    const errorEl = document.querySelector(".error-message");
+    const WeatherIcon = document.querySelector(".Weather-icon");
+    const forecastEl = document.querySelector(".forecast");
+
+    function setWeatherIcon(main) {
+      if (main === "Clouds") return "clouds.png";
+      else if (main === "Clear") return "clear.png";
+      else if (main === "Rain") return "rain.png";
+      else if (main === "Mist") return "mist.png";
+      else if (main === "Snow") return "snow.png";
+      else if (main === "Drizzle") return "drizzle.png";
+      else return "rain.png";
+    }
+
+    function displayCurrentWeather(data) {
+      document.querySelector(".city").textContent = data.name;
+      document.querySelector(".temp").textContent = Math.round(data.main.temp) + "°c";
+      document.querySelector(".humidity").textContent = data.main.humidity + "%";
+      const windSpeedKmh = (data.wind.speed * 3.6).toFixed(1);
+      document.querySelector(".wind").textContent = `${windSpeedKmh} km/h`;
+
+      const iconSrc = setWeatherIcon(data.weather[0].main);
+      WeatherIcon.src = iconSrc;
+      weatherEl.style.display = "block";
+    }
+
+    function displayForecast(data) {
+      forecastEl.innerHTML = "";
+      forecastEl.style.display = "flex";
+
+      const forecastList = data.list.filter(item => item.dt_txt.includes("12:00:00")).slice(0, 3);
+
+      forecastList.forEach(day => {
+        const date = new Date(day.dt * 1000);
+        const options = { weekday: 'short', month: 'short', day: 'numeric' };
+        const dayName = date.toLocaleDateString(undefined, options);
+
+        const iconSrc = setWeatherIcon(day.weather[0].main);
+
+        const forecastItem = document.createElement("div");
+        forecastItem.classList.add("forecast-item");
+
+        forecastItem.innerHTML = `
+          <p class="forecast-date">${dayName}</p>
+          <img src="${iconSrc}" alt="${day.weather[0].main} icon" />
+          <p class="forecast-temp">${Math.round(day.main.temp)}°c</p>
+        `;
+
+        forecastEl.appendChild(forecastItem);
+      });
+    }
+
+    async function fetchCurrentWeather(city) {
+      const response = await fetch(`${weatherApiUrl}${city}&appid=${apiKey}`);
+      if (!response.ok) throw new Error("City not found! Please try again.");
+      return response.json();
+    }
+
+    async function fetchForecast(city) {
+      const response = await fetch(`${forecastApiUrl}${city}&appid=${apiKey}`);
+      if (!response.ok) throw new Error("Forecast data not found.");
+      return response.json();
+    }
+
+    async function getCityFromCoords(lat, lon) {
+      const response = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`);
+      const data = await response.json();
+      const address = data.address;
+
+      console.log("Full address data:", address); // For debugging
+
+      return (
+        address.city ||
+        address.town ||
+        address.village ||
+        address.hamlet ||
+        address.municipality ||
+        address.county ||
+        address.state ||
+        "Jaffna"
+      );
+    }
+
+    async function checkWeather(city) {
+      errorEl.style.display = "none";
+      try {
+        const currentData = await fetchCurrentWeather(city);
+        displayCurrentWeather(currentData);
+
+        const forecastData = await fetchForecast(city);
+        displayForecast(forecastData);
+      } catch (error) {
+        errorEl.textContent = error.message;
+        errorEl.style.display = "block";
+        weatherEl.style.display = "none";
+        forecastEl.style.display = "none";
+      }
+    }
+
+    window.addEventListener("load", () => {
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          async (position) => {
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+
+            try {
+              const city = await getCityFromCoords(lat, lon);
+              if (city) {
+                searchBox.value = city;
+                checkWeather(city);
+              } else {
+                errorEl.textContent = "Could not detect city from your location.";
+                errorEl.style.display = "block";
+              }
+            } catch {
+              errorEl.textContent = "Geolocation failed.";
+              errorEl.style.display = "block";
+            }
+          },
+          () => {
+            errorEl.textContent = "Location permission denied.";
+            errorEl.style.display = "block";
+          }
+        );
+      }
+    });
+
+    searchBtn.addEventListener("click", () => {
+      const city = searchBox.value.trim();
+      if (city) checkWeather(city);
+    });
+
+    searchBox.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const city = searchBox.value.trim();
+        if (city) checkWeather(city);
+      }
+    });
+  </script>
+</body>
+</html>
